@@ -1,0 +1,5 @@
+[workspace]
+members = [
+    "inputbot_core",
+    "src-tauri",
+]
