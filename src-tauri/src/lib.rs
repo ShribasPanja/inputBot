@@ -2,7 +2,7 @@ use inputbot_core::{
     listen::{self, INSTRUCTIONS},
     trigger,
 };
-use std::sync::Mutex;
+use std::{path::Path, sync::Mutex};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{TrayIconBuilder, TrayIconEvent},
@@ -56,7 +56,8 @@ pub fn run() {
             let stop = MenuItem::with_id(app, "stop", "⏸️ Stop Recording", false, None::<&str>)?;
             let trigger =
                 MenuItem::with_id(app, "trigger", "▶️ Trigger Automation", true, None::<&str>)?;
-            let list = MenuItem::with_id(app, "list", "📋 List Instructions", true, None::<&str>)?;
+            let import =
+                MenuItem::with_id(app, "import", "📥 Import Instruction", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let show = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
             let hide = MenuItem::with_id(app, "hide", "Hide Window", true, None::<&str>)?;
@@ -65,7 +66,8 @@ pub fn run() {
             let menu = Menu::with_items(
                 app,
                 &[
-                    &record, &stop, &trigger, &list, &separator, &show, &hide, &separator, &quit,
+                    &record, &stop, &trigger, &import, &separator, &show, &hide, &separator,
+                    &quit,
                 ],
             )?;
 
@@ -90,6 +92,38 @@ pub fn run() {
                         if let Ok(result) = trigger_automation_internal() {
                             println!("Automation triggered: {}", result);
                         }
+                    }
+                    "import" => {
+                        std::thread::spawn(|| {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("JSON", &["json"])
+                                .set_title("Select Instructions JSON to Store")
+                                .pick_file()
+                            {
+                                match std::fs::read(&path) {
+                                    Ok(bytes) => {
+                                        let dest_dir =
+                                            Path::new("d:/project/inputBot/inputBot/public/assets");
+                                        if let Err(e) = std::fs::create_dir_all(dest_dir) {
+                                            eprintln!("Failed to ensure assets directory: {:?}", e);
+                                            return;
+                                        }
+                                        let dest_file = dest_dir.join("auto.json");
+                                        match std::fs::write(&dest_file, &bytes) {
+                                            Ok(_) => println!(
+                                                "Stored file {:?} -> {:?}",
+                                                path, dest_file
+                                            ),
+                                            Err(e) => eprintln!(
+                                                "Failed writing destination file: {:?}",
+                                                e
+                                            ),
+                                        }
+                                    }
+                                    Err(e) => eprintln!("Failed to read selected file: {:?}", e),
+                                }
+                            }
+                        });
                     }
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -170,25 +204,37 @@ fn update_tray_menu_state<R: Runtime>(app: &AppHandle<R>, recording: bool) {
                 if let Ok(list) =
                     MenuItem::with_id(app, "list", "📋 List Instructions", true, None::<&str>)
                 {
-                    if let Ok(separator) = PredefinedMenuItem::separator(app) {
-                        if let Ok(show) =
-                            MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)
-                        {
-                            if let Ok(hide) =
-                                MenuItem::with_id(app, "hide", "Hide Window", true, None::<&str>)
+                    if let Ok(import) = MenuItem::with_id(
+                        app,
+                        "import",
+                        "📥 Import Instructions",
+                        true,
+                        None::<&str>,
+                    ) {
+                        if let Ok(separator) = PredefinedMenuItem::separator(app) {
+                            if let Ok(show) =
+                                MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)
                             {
-                                if let Ok(quit) =
-                                    MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)
-                                {
-                                    if let Ok(menu) = Menu::with_items(
-                                        app,
-                                        &[
-                                            &record, &stop, &trigger, &list, &separator, &show,
-                                            &hide, &separator, &quit,
-                                        ],
-                                    ) {
-                                        if let Some(tray) = app.tray_by_id("inputbot-tray") {
-                                            let _ = tray.set_menu(Some(menu));
+                                if let Ok(hide) = MenuItem::with_id(
+                                    app,
+                                    "hide",
+                                    "Hide Window",
+                                    true,
+                                    None::<&str>,
+                                ) {
+                                    if let Ok(quit) =
+                                        MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)
+                                    {
+                                        if let Ok(menu) = Menu::with_items(
+                                            app,
+                                            &[
+                                                &record, &stop, &trigger, &list, &import,
+                                                &separator, &show, &hide, &separator, &quit,
+                                            ],
+                                        ) {
+                                            if let Some(tray) = app.tray_by_id("inputbot-tray") {
+                                                let _ = tray.set_menu(Some(menu));
+                                            }
                                         }
                                     }
                                 }
